@@ -1,10 +1,14 @@
 from config import DEFAULT_CONFIG
 from src.environment import CityEnvironment
+from src.planning.aco import ACOPlanner
+from src.planning.baselines import nearest_neighbor, random_route
+from src.planning.utils import route_cost
 from src.visualization import draw_city, show
 
 
 def main():
-    env = CityEnvironment(DEFAULT_CONFIG)
+    cfg = DEFAULT_CONFIG
+    env = CityEnvironment(cfg)
     print(env.summary())
 
     for t in range(1, 101):
@@ -18,9 +22,25 @@ def main():
     seen = env.observe(0)
     print("Streets visible from depot:", len(seen), "of", env.graph.number_of_edges())
 
-    # رسم تجريبي: Route واحد من الـ Depot لـ C1 و C2 و C3 ورجوع
-    demo_route = {"Demo route": [0, 1, 2, 3, 0]}
-    draw_city(env, routes=demo_route)
+    # ---- تخطيط Route واحد لكل العملاء: ACO مقابل الـ Baselines ----
+    # (تقسيم الأوردرات على العربيات بالسعة هو شغل الـ Dispatcher - عضو 3)
+    ids = list(range(len(env.locations)))
+    m = env.cost_matrix(ids, traffic=env.observe(0))         # تقدير الـ Agent، مش المرور الحقيقي
+    cost_fn = lambda x, y: m[x, y]
+    targets = ids[1:]
+
+    planner = ACOPlanner(cfg.aco_ants, cfg.aco_iterations, cfg.aco_alpha,
+                         cfg.aco_beta, cfg.aco_rho, cfg.aco_q, seed=cfg.seed)
+    routes = {
+        "ACO": planner.plan(0, targets, cost_fn),
+        "Nearest Neighbor": nearest_neighbor(0, targets, cost_fn),
+        "Random": random_route(0, targets, cost_fn, seed=cfg.seed),
+    }
+    print("\nRoute time over all customers:")
+    for name, r in routes.items():
+        print(f"  {name:<17} {route_cost(r, cost_fn):7.0f} s")
+
+    draw_city(env, routes={"ACO": routes["ACO"]}, title="ACO route (all customers, single vehicle)")
     show()
 
 
