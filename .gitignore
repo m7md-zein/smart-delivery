@@ -1,5 +1,14 @@
 venv/
+.venv/
+env/
 __pycache__/
 *.pyc
 .vscode/
+.idea/
 .pytest_cache/
+.DS_Store
+Thumbs.db
+*.egg-info/
+docs/images/city.png
+docs/*_quick.*
+docs/images/*_quick.*

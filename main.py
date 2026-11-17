@@ -1,3 +1,16 @@
+"""
+main.py - تشغيل تجريبي كامل.
+
+    python main.py             # يطبع النتايج ويفتح نافذة الرسم (لو مفيش شاشة بيحفظ صورة)
+    python main.py --no-show   # يحفظ الرسم في docs/images/city.png من غير ما يفتح نافذة
+"""
+import sys
+
+# على ويندوز ممكن الكونسول يكون بترميز قديم؛ نمنع أي UnicodeEncodeError في الطباعة
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 from config import DEFAULT_CONFIG
 from src.environment import CityEnvironment
 from src.planning.aco import ACOPlanner
@@ -41,7 +54,7 @@ def main():
         print(f"  {name:<17} {route_cost(r, cost_fn):7.0f} s")
 
     draw_city(env, routes={"ACO": routes["ACO"]}, title="ACO route (all customers, single vehicle)")
-    show()
+    show(force_save="--no-show" in sys.argv)
 
 
 if __name__ == "__main__":

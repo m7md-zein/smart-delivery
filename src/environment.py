@@ -5,6 +5,7 @@ environment.py
 المحاور: x يمين، y لتحت (زي الرسم). slot: 0=فوق شمال، 1=فوق يمين، 2=تحت شمال، 3=تحت يمين.
 التقاطعات (i, j): i من 0 لـ block_cols، و j من 0 لـ block_rows.
 """
+from __future__ import annotations
 import math
 import random
 

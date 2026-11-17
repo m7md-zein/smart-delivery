@@ -2,6 +2,10 @@
 visualization.py
 رسم المدينة والـ Routes باستخدام matplotlib.
 """
+import os
+from pathlib import Path
+
+import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from matplotlib import cm
@@ -88,5 +92,21 @@ def draw_city(env, ax=None, routes=None, show_traffic=True, title=None):
     return ax
 
 
-def show():
+# Backends مالهاش نافذة: لو المشروع اشتغل بيها (سيرفر / Linux من غير شاشة / CI) بنحفظ الرسم صورة
+_NON_INTERACTIVE = {"agg", "pdf", "svg", "ps", "cairo", "pgf", "template"}
+_DEFAULT_IMAGE = Path(__file__).resolve().parent.parent / "docs" / "images" / "city.png"
+
+
+def show(save_path=None, force_save: bool = False):
+    """يعرض الرسم في نافذة. لو مفيش شاشة (أو force_save=True أو SMART_DELIVERY_NO_SHOW=1)
+    بيحفظه كصورة PNG بدل ما يفشل بصمت، ويرجّع مسار الصورة (وإلا None)."""
+    backend = matplotlib.get_backend().lower()
+    headless = backend in _NON_INTERACTIVE or bool(os.environ.get("SMART_DELIVERY_NO_SHOW"))
+    if headless or force_save:
+        path = Path(save_path) if save_path else _DEFAULT_IMAGE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        plt.gcf().savefig(path, dpi=150)
+        print(f"[visualization] figure saved to: {path}")
+        return str(path)
     plt.show()
+    return None

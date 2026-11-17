@@ -1,0 +1,6 @@
+# سطور النهاية: Git يظبطها حسب النظام (ويندوز CRLF / لينكس LF) ومفيش أي مشكلة في بايثون
+* text=auto
+*.py text
+*.md text
+*.png binary
+*.zip binary

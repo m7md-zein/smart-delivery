@@ -15,8 +15,8 @@
 | الجزء | الحالة |
 |---|---|
 | `config.py`, `src/models.py`, `src/environment.py`, `src/visualization.py`, `src/agents/base.py`, `tests/test_environment.py` | ✅ خلصوا (عضو 1)، 7 اختبارات بتنجح |
-| `README.md`، تحديث `main.py` (مقارنة ACO بالـ Baselines) | ✅ (اتكمّلوا مع عضو 2) |
-| `planning/aco.py`, `planning/baselines.py`, `planning/utils.py`, `experiments/aco_tuning.py`, `tests/test_planning.py` | ✅ خلصوا (عضو 2)، 22 اختبار بينجحوا (إجمالي 29) |
+| `README.md`، `main.py`، `check_setup.py`، `tests/conftest.py`، `tests/test_visualization.py`، `.gitattributes`، توافق ويندوز/لينكس | ✅ (اتكمّلوا مع عضو 2) |
+| `planning/aco.py`, `planning/baselines.py`, `planning/utils.py`, `experiments/aco_tuning.py`, `tests/test_planning.py` | ✅ خلصوا (عضو 2)، 22 اختبار بينجحوا (إجمالي 31 مع اختبارات الرسم) |
 | `agents/utility.py`, `delivery_agent.py`, `dispatcher.py`, `messaging.py` | ⬜ عضو 3 (الملفات فاضية) |
 | `simulation.py`, `metrics.py`, `experiments/compare.py` | ⬜ عضو 4 (الملفات فاضية) |
 | `tests/` الباقي، التقرير، Slides، تحديث ملف الـ Word | ⬜ عضو 5 |
@@ -64,6 +64,13 @@
 **`src/planning/utils.py`**: `route_cost(route, cost_fn) -> float`، `clean_targets(start, targets) -> list[int]`، `is_valid_route(route, start, targets) -> bool`، والنوع `CostFn`.
 
 **`experiments/aco_tuning.py`**: `python -m experiments.aco_tuning` بيطلّع `docs/images/aco_convergence.png` و`docs/aco_tuning.md`.
+
+**التوافق مع ويندوز/لينكس (اتراجع واتجرّب):**
+- `src/visualization.py`: `show(save_path=None, force_save=False) -> str | None`. لو مفيش نافذة (Backend زي Agg، أو سيرفر، أو `SMART_DELIVERY_NO_SHOW=1`) بتحفظ PNG في `docs/images/city.png` بدل ما تفشل بصمت وبترجّع المسار. استخدمها بدل `plt.show()` في أي كود جديد.
+- `python main.py --no-show` بيحفظ الرسم بدون نافذة. `python check_setup.py` بيفحص Python والمكتبات والنافذة وبيشغّل تجربة صغيرة ويطبع الحل لو فيه مشكلة.
+- `experiments/aco_tuning.py` بيشتغل من أي مجلد (ROOT محسوب من مكان الملف)، و`--quick` بيحفظ في ملفات `*_quick`.
+- `tests/conftest.py` بيفرض Agg وبيضمن الـ `sys.path`، فالاختبارات بتشتغل من غير شاشة. `src/__init__.py` فيه رسالة واضحة لو Python قديم.
+- **قواعد للكل:** افتح أي ملف نصي بـ `encoding="utf-8"` صراحةً، وابنِ المسارات بـ `pathlib` (`Path(__file__)`) مش بـ `"docs/x"` نسبية، وماتطبعش حروف عربية في `print` (كونسول ويندوز بيبوّظها) واستخدم رسايل إنجليزي، وماتستخدمش `plt.show()` مباشرة.
 
 ### قرارات تصميم لازم الكل يلتزم بيها
 
@@ -377,9 +384,10 @@ Simulation(config).run() -> dict    # يرجّع كل الـ Metrics + سجلّ 
 ```bash
 python -m venv venv
 venv\Scripts\activate          # ويندوز  |  على ماك/لينكس: source venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python check_setup.py          # فحص الجهاز
 python main.py
-pytest
+python -m pytest
 ```
 
 ---

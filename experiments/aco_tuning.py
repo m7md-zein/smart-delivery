@@ -5,11 +5,21 @@ aco_tuning.py  (عضو 2)
   2) ضبط الـ Parameters: كل مرة نغيّر باراميتر واحد ونقيس متوسط زمن الـ Route،
      ونكتب النتيجة في docs/aco_tuning.md علشان تتحط في التقرير.
 
-التشغيل:   python -m experiments.aco_tuning
+التشغيل:   python -m experiments.aco_tuning            (حوالي دقيقة إلى دقيقتين)
+           python -m experiments.aco_tuning --quick    (نسخة سريعة: 3 seeds بس، وبتحفظ في ملفات *_quick عشان ماتكتبش على نتايج التقرير)
+           python -m experiments.aco_tuning --show     (يفتح نافذة الرسم كمان)
+بيشتغل من أي مجلد، والنتايج دايمًا بتتحفظ في docs/ جوه المشروع.
 """
+from __future__ import annotations
+import functools
 import os
 import sys
 import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:             # يخلّي "python experiments/aco_tuning.py" يشتغل كمان
+    sys.path.insert(0, str(ROOT))
 
 import matplotlib
 if "--show" not in sys.argv:
@@ -25,8 +35,9 @@ from src.planning.utils import route_cost
 
 N_CUSTOMERS = 50                      # مسألة أصعب علشان الفروق بين الإعدادات تبان
 CITY = dict(block_cols=8, block_rows=6)  # 192 مبنى
-SEEDS = list(range(10))
-OUT_DIR = "docs"
+QUICK = "--quick" in sys.argv
+SEEDS = list(range(3 if QUICK else 10))
+OUT_DIR = str(ROOT / "docs")
 IMG_DIR = os.path.join(OUT_DIR, "images")
 
 
@@ -36,7 +47,10 @@ def make_problem(seed: int, n: int = N_CUSTOMERS, city: dict | None = None):
     return list(range(1, n + 1)), (lambda a, b: float(m[a, b]))
 
 
-_PROBLEMS = {s: make_problem(s) for s in SEEDS}
+@functools.lru_cache(maxsize=None)
+def problem(seed: int):
+    """المسألة الأساسية لكل seed (بتتحسب مرة واحدة عند أول استخدام، مش وقت الـ import)."""
+    return make_problem(seed)
 
 
 def run(seed: int, **kw) -> tuple[float, float, ACOPlanner]:
@@ -45,7 +59,7 @@ def run(seed: int, **kw) -> tuple[float, float, ACOPlanner]:
     params = dict(n_ants=c.aco_ants, n_iter=c.aco_iterations, alpha=c.aco_alpha,
                   beta=c.aco_beta, rho=c.aco_rho, q=c.aco_q, local_search=False)
     params.update(kw)
-    targets, f = _PROBLEMS[seed]
+    targets, f = problem(seed)
     planner = ACOPlanner(seed=seed, **params)
     t0 = time.perf_counter()
     route = planner.plan(0, targets, f)
@@ -71,8 +85,8 @@ def convergence_plot() -> str:
         ax.plot(x, mean, color=color, lw=2, label=label)
         ax.fill_between(x, mean - std, mean + std, color=color, alpha=0.15)
 
-    nn = np.mean([route_cost(nearest_neighbor(0, *_PROBLEMS[s]), _PROBLEMS[s][1]) for s in SEEDS])
-    rnd = np.mean([route_cost(random_route(0, *_PROBLEMS[s], seed=s), _PROBLEMS[s][1]) for s in SEEDS])
+    nn = np.mean([route_cost(nearest_neighbor(0, *problem(s)), problem(s)[1]) for s in SEEDS])
+    rnd = np.mean([route_cost(random_route(0, *problem(s), seed=s), problem(s)[1]) for s in SEEDS])
     ax.axhline(nn, color="#D85A30", ls="--", label=f"Nearest Neighbor ({nn:.0f} s)")
     ax.plot([], [], color="#888780", ls=":", label=f"Random ({rnd:.0f} s, off-scale)")
     ax.set_ylim(lowest * 0.97, nn * 1.35)         # Random بعيد جدًا، بنعرضه في الـ legend بس
@@ -82,7 +96,7 @@ def convergence_plot() -> str:
     ax.legend()
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    path = os.path.join(IMG_DIR, "aco_convergence.png")
+    path = os.path.join(IMG_DIR, "aco_convergence_quick.png" if QUICK else "aco_convergence.png")
     fig.savefig(path, dpi=150)
     return path
 
@@ -145,13 +159,17 @@ def tuning_tables() -> str:
         lines.append(f"| {n} | {np.mean(r_):.0f} ± {np.std(r_):.0f} | {np.mean(nn_):.0f} ± {np.std(nn_):.0f} | "
                      f"{np.mean(a_):.0f} ± {np.std(a_):.0f} | {imp:.1f}% | {w}/{len(SEEDS)} |")
     lines.append("")
-    path = os.path.join(OUT_DIR, "aco_tuning.md")
+    path = os.path.join(OUT_DIR, "aco_tuning_quick.md" if QUICK else "aco_tuning.md")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
     return path
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    print("Running ACO experiments%s ..." % (" (quick mode)" if QUICK else ""))
     print("Convergence plot ->", convergence_plot())
     print("Tuning tables    ->", tuning_tables())
     if "--show" in sys.argv:
