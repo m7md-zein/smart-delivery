@@ -10,6 +10,12 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from matplotlib import cm
 from matplotlib.colors import Normalize
+import numpy as np
+from matplotlib.animation import FuncAnimation, PillowWriter
+from matplotlib.collections import LineCollection
+
+from src.environment import CityEnvironment
+from src.models import Location
 
 ROUTE_COLORS = ["#378ADD", "#1D9E75", "#D85A30", "#7F77DD", "#BA7517"]
 
@@ -110,3 +116,166 @@ def show(save_path=None, force_save: bool = False):
         return str(path)
     plt.show()
     return None
+
+# ----------------------------------------------------------------------
+# Analysis additions (member 5): animation and dashboard
+# ----------------------------------------------------------------------
+_DONE_COLOR, _TODO_COLOR = "#1D9E75", "#F2A93B"
+
+
+def _rebuild_env(result, with_new_orders: bool = False):
+    """Rebuild the city of a SimResult (same Config + seed = same city).
+    Returns (env, new_customers) with new_customers = [(location_id, x, y, tick)] taken from the
+    'new_orders' events (needs the 'locations' key; older results simply have none).
+    with_new_orders=True also appends those customers to env.locations."""
+    env = CityEnvironment(result.config)
+    new_customers = []
+    for ev in result.events:
+        if ev.get("kind") == "new_orders":
+            for k, x, y in ev.get("locations", []):
+                new_customers.append((int(k), float(x), float(y), int(ev["t"])))
+    if with_new_orders:
+        by_xy = {(b.x, b.y): bid for bid, b in env.buildings.items()}
+        for k, x, y, _ in sorted(new_customers):
+            bid = by_xy.get((x, y))
+            if bid is not None and k == len(env.locations):
+                env.locations.append(Location(k, bid, x, y, f"C{k}"))
+    return env, new_customers
+
+
+def _vehicle_trails(result) -> dict:
+    """Stops each vehicle actually visited, in order: {vehicle_id: [0, c1, c2, ..., 0]}."""
+    trails = {}
+    for snap in result.history:
+        for vid, v in snap.vehicles.items():
+            tr = trails.setdefault(vid, [0])
+            if v.route and v.route[0] != tr[-1]:
+                tr.append(v.route[0])
+    for vid, tr in trails.items():
+        broken = result.history[-1].vehicles[vid].status == "broken"
+        if tr[-1] != 0 and not broken:
+            tr.append(0)
+    return trails
+
+
+def animate(result, save_path=None, interval_ms=100, *, show_window=True, max_frames=300):
+    """Animate a recorded run (Simulation(..., record=True)).
+    Vehicles move (one color each), jammed streets are red, customers turn green once delivered,
+    and a counter shows time and delivered/total.
+    save_path     : .gif path -> saves the animation (needs pillow) instead of opening a window.
+    show_window   : when no save_path, open the window (False = just build and return it, for tests).
+    max_frames    : long runs are sampled down to about this many frames."""
+    history = result.history
+    if not history:
+        raise ValueError("animate() needs a result with history (run Simulation with record=True)")
+    cfg = result.config
+    env, new_customers = _rebuild_env(result)
+
+    customers = [(loc.id, loc.x, loc.y, 0) for loc in env.locations[1:]] + sorted(new_customers)
+    ids = np.array([c[0] for c in customers])
+    xy = np.array([[c[1], c[2]] for c in customers], dtype=float).reshape(-1, 2)
+    appear = np.array([c[3] for c in customers])
+
+    visited_at, seen = [], set()                 # customers reached so far, per frame
+    for snap in history:
+        for v in snap.vehicles.values():
+            if v.route and v.route[0] != 0:
+                seen.add(v.route[0])
+        visited_at.append(frozenset(seen))
+
+    step = max(1, len(history) // max_frames)
+    frames = list(range(0, len(history), step))
+    if frames[-1] != len(history) - 1:
+        frames.append(len(history) - 1)
+
+    fig, ax = plt.subplots(figsize=(11, 7.5))
+    draw_city(env, ax=ax, show_traffic=False, title="")
+    jam_lc = LineCollection([], colors="#E24B4A", linewidths=5, alpha=0.8, zorder=3)
+    ax.add_collection(jam_lc)
+    cust_sc = ax.scatter([], [], s=90, zorder=6, edgecolors="black", linewidths=0.8)
+    lines = {}
+    for k, vid in enumerate(history[0].vehicles):
+        (lines[vid],) = ax.plot([], [], ls="", marker="s", ms=11, mec="black", zorder=7,
+                                color=ROUTE_COLORS[k % len(ROUTE_COLORS)], label=vid)
+    ax.legend(loc="upper right")
+    txt = ax.text(0.01, 0.99, "", transform=ax.transAxes, va="top", fontsize=11, zorder=10,
+                  bbox=dict(boxstyle="round", facecolor="white", alpha=0.85))
+
+    def update(fi):
+        snap = history[fi]
+        jam_lc.set_segments([[env.node_xy(tuple(e[0])), env.node_xy(tuple(e[1]))]
+                             for e in snap.jammed_edges])
+        mask = appear <= snap.t
+        if mask.any():
+            cust_sc.set_offsets(xy[mask])
+            cust_sc.set_facecolors([_DONE_COLOR if int(c) in visited_at[fi] else _TODO_COLOR
+                                    for c in ids[mask]])
+        else:
+            cust_sc.set_offsets(np.empty((0, 2)))
+        for vid, line in lines.items():
+            v = snap.vehicles[vid]
+            line.set_data([v.x], [v.y])
+            broken = v.status == "broken"
+            line.set_marker("X" if broken else "s")
+            line.set_alpha(0.45 if broken else 1.0)
+        total = cfg.num_customers + sum(e["count"] for e in result.events
+                                        if e["kind"] == "new_orders" and e["t"] <= snap.t)
+        txt.set_text(f"t = {snap.t}  ({snap.t * cfg.tick_seconds / 60:.1f} min)\n"
+                     f"delivered {snap.delivered} / {total}\n"
+                     f"{result.scenario} | {result.planner}")
+        return [jam_lc, cust_sc, txt, *lines.values()]
+
+    anim = FuncAnimation(fig, update, frames=frames, interval=interval_ms, blit=False, repeat=True)
+    if save_path:
+        path = Path(save_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        anim.save(str(path), writer=PillowWriter(fps=max(1, round(1000 / interval_ms))), dpi=80)
+        plt.close(fig)
+        print(f"[visualization] animation saved to: {path}")
+        return anim
+    update(frames[-1])                            # headless show() then saves the final frame
+    if show_window:
+        show()
+    return anim
+
+
+def plot_dashboard(result, ax=None):
+    """Map of the routes actually driven + a metrics panel (delivered of total, distance, time, fuel...).
+    ax=None : creates a figure with the map on the left and the panel on the right, returns the Figure.
+    ax given: draws only the metrics panel on it and returns that ax.
+    The caller shows or saves the figure (use show())."""
+    from src.metrics import compute_metrics
+    m = result.metrics or compute_metrics(result)
+    total = result.raw.get("total_orders", m["delivered"] + m["failed"])
+    rows = [("Delivered", f"{m['delivered']} / {total}"),
+            ("Distance", f"{m['total_distance_km']:.2f} km"),
+            ("Drive time", f"{m['total_time_s'] / 60:.1f} min"),
+            ("Fuel", f"{m['fuel_l']:.2f} L"),
+            ("Makespan", f"{m['makespan_ticks']} ticks"),
+            ("Replans", str(m["replans"])),
+            ("Late", str(m["late"])),
+            ("Messages", str(m["messages_sent"])),
+            ("Utility", f"{m['utility_total']:.0f}")]
+
+    fig = None
+    if ax is None:
+        fig = plt.figure(figsize=(14, 7.5))
+        grid = fig.add_gridspec(1, 2, width_ratios=[3, 1])
+        ax_map, ax = fig.add_subplot(grid[0]), fig.add_subplot(grid[1])
+        env, _ = _rebuild_env(result, with_new_orders=True)
+        trails = {vid: [x for x in tr if x < len(env.locations)]
+                  for vid, tr in _vehicle_trails(result).items()} if result.history else {}
+        draw_city(env, ax=ax_map, routes=trails or None, show_traffic=False,
+                  title=f"{result.scenario} | {result.planner}  (routes actually driven)")
+
+    ax.axis("off")
+    ax.set_title("Metrics")
+    y = 0.95
+    for label, value in rows:
+        ax.text(0.02, y, label, transform=ax.transAxes, fontsize=11, color="#5F5E5A")
+        ax.text(0.98, y, value, transform=ax.transAxes, ha="right", fontsize=12, fontweight="bold")
+        y -= 0.09
+    if fig is not None:
+        fig.tight_layout()
+        return fig
+    return ax
