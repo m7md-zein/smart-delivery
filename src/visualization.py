@@ -279,3 +279,47 @@ def plot_dashboard(result, ax=None):
         fig.tight_layout()
         return fig
     return ax
+
+def _mean_std(values):
+    vals = [float(v) for v in values]
+    if not vals:
+        return 0.0, 0.0
+    mean = sum(vals) / len(vals)
+    if len(vals) < 2:
+        return mean, 0.0
+    return mean, (sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)) ** 0.5
+
+
+def plot_comparison(rows, metric, path=None, title=None):
+    """Grouped bar chart: one group per scenario, one bar per planner.
+    Bar height = mean of `metric` over the rows of that (scenario, planner), error bar = std (sample).
+    rows : list of dicts as produced by experiments.compare.run_grid (pass a single customer size
+           if you do not want sizes averaged together).
+    path : if given, saves the PNG there (parent folders are created) and closes the figure.
+    Returns the Figure."""
+    scenarios = list(dict.fromkeys(r["scenario"] for r in rows))
+    planners = list(dict.fromkeys(r["planner"] for r in rows))
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    width = 0.8 / max(1, len(planners))
+    for k, planner in enumerate(planners):
+        means, stds = [], []
+        for sc in scenarios:
+            m, s = _mean_std([r[metric] for r in rows if r["scenario"] == sc and r["planner"] == planner])
+            means.append(m)
+            stds.append(s)
+        xs = np.arange(len(scenarios)) + (k - (len(planners) - 1) / 2) * width
+        ax.bar(xs, means, width, yerr=stds, capsize=3, label=planner,
+               color=ROUTE_COLORS[k % len(ROUTE_COLORS)], edgecolor="#444441", linewidth=0.6)
+    ax.set_xticks(np.arange(len(scenarios)))
+    ax.set_xticklabels(scenarios)
+    ax.set_ylabel(metric)
+    ax.set_title(title or f"{metric} (mean ± std over seeds)")
+    ax.legend(title="planner")
+    ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+    if path:
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out, dpi=150)
+        plt.close(fig)
+    return fig
