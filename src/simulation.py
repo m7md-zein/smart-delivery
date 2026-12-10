@@ -191,14 +191,16 @@ class Simulation:
             lo = int(p.get("demand_min", cfg.demand_min))
             hi = int(p.get("demand_max", cfg.demand_max))
             ids = []
+            locs = []                                        # NEW
             for bid in self._rng.sample(free, n):
                 b = env.buildings[bid]
                 k = len(env.locations)                       # location id == order id == list index
                 env.locations.append(Location(k, bid, b.x, b.y, f"C{k}"))
                 env.orders.append(Order(id=k, location_id=k, demand=self._rng.randint(lo, hi), created_at=t))
                 ids.append(k)
-            return {"t": t, "kind": "new_orders", "count": n, "order_ids": ids}
-
+                locs.append([k, b.x, b.y])                   # NEW
+            return {"t": t, "kind": "new_orders", "count": n, "order_ids": ids, "locations": locs}   # NEW
+        
         if kind == "jam":
             edges = list(env.graph.edges)
             n = int(p.get("count", 1))
