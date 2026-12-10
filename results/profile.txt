@@ -1,0 +1,82 @@
+=== planner=aco  customers=50  vehicles=5  seed=42 ===
+wall time under profiler: 1.22s | ticks: 125 | delivered: 50/50
+
+function                         calls    cum. s  % of run
+----------------------------------------------------------
+Simulation.run (total)               1      1.22    100.0%
+env.step (traffic update)          125      0.07      6.0%
+env.observe_xy (sensors)           625      0.02      1.9%
+env.cost_matrix                      6      0.11      9.1%
+env.travel_time                    484      0.11      9.0%
+env.distance                        77      0.01      0.5%
+env.shortest_path                   56      0.00      0.4%
+edge weight function             13377      0.05      3.7%
+nx.shortest_path_length            511      0.10      8.5%
+nx dijkstra core                   511      0.09      7.7%
+ACOPlanner.plan                     12      0.85     69.7%
+agent._replan                        6      0.97     80.0%
+agent.perceive                     625      0.07      6.0%
+agent._move                        625      0.02      1.2%
+dispatcher.decide                  125      0.01      0.5%
+
+top 10 functions by own time:
+         488537 function calls (487219 primitive calls) in 1.215 seconds
+
+   Ordered by: internal time
+   List reduced from 521 to 10 due to restriction <10>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      600    0.223    0.000    0.362    0.001 C:\Users\ENG_MOHMED\smart-delivery\src\planning\aco.py:170(_construct_all)
+    12600    0.186    0.000    0.215    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\planning\aco.py:199(_deposit)
+    18290    0.064    0.000    0.064    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+    13212    0.059    0.000    0.148    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\planning\aco.py:194(_length)
+    25824    0.056    0.000    0.056    0.000 {built-in method numpy.asarray}
+      600    0.048    0.000    0.068    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\planning\aco.py:220(_two_opt)
+      625    0.042    0.000    0.073    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\agents\delivery_agent.py:204(perceive)
+       12    0.042    0.003    0.844    0.070 C:\Users\ENG_MOHMED\smart-delivery\src\planning\aco.py:100(_run)
+      511    0.037    0.000    0.094    0.000 C:\Users\ENG_MOHMED\smart-delivery\venv\Lib\site-packages\networkx\algorithms\shortest_paths\weighted.py:784(_dijkstra_multisource)
+      125    0.025    0.000    0.073    0.001 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:193(step)
+
+
+
+
+=== planner=nn  customers=50  vehicles=5  seed=42 ===
+wall time under profiler: 0.28s | ticks: 124 | delivered: 50/50
+
+function                         calls    cum. s  % of run
+----------------------------------------------------------
+Simulation.run (total)               1      0.28    100.0%
+env.step (traffic update)          124      0.05     16.6%
+env.observe_xy (sensors)           620      0.02      7.1%
+env.cost_matrix                      6      0.12     42.7%
+env.travel_time                    484      0.12     42.2%
+env.distance                        56      0.00      1.7%
+env.shortest_path                   57      0.01      2.7%
+edge weight function             13466      0.05     18.3%
+nx.shortest_path_length            490      0.11     38.4%
+nx dijkstra core                   490      0.10     36.0%
+ACOPlanner.plan                                 not called
+agent._replan                        7      0.14     48.7%
+agent.perceive                     620      0.05     16.7%
+agent._move                        620      0.01      4.0%
+dispatcher.decide                  124      0.00      1.4%
+
+top 10 functions by own time:
+         260897 function calls (259746 primitive calls) in 0.280 seconds
+
+   Ordered by: internal time
+   List reduced from 249 to 10 due to restriction <10>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      490    0.043    0.000    0.101    0.000 C:\Users\ENG_MOHMED\smart-delivery\venv\Lib\site-packages\networkx\algorithms\shortest_paths\weighted.py:784(_dijkstra_multisource)
+    13466    0.026    0.000    0.051    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:135(w)
+      620    0.021    0.000    0.047    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\agents\delivery_agent.py:204(perceive)
+      124    0.015    0.000    0.046    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:193(step)
+    13466    0.013    0.000    0.013    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:50(_edge_time)
+     7192    0.011    0.000    0.016    0.000 C:\Users\ENG_MOHMED\AppData\Local\Programs\Python\Python311\Lib\random.py:565(gauss)
+      620    0.010    0.000    0.020    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:217(observe_xy)
+     7434    0.009    0.000    0.011    0.000 C:\Users\ENG_MOHMED\smart-delivery\venv\Lib\site-packages\networkx\classes\reportviews.py:856(__iter__)
+    32652    0.009    0.000    0.009    0.000 {method 'get' of 'dict' objects}
+    13587    0.006    0.000    0.006    0.000 C:\Users\ENG_MOHMED\smart-delivery\src\environment.py:19(edge_key)
+
+

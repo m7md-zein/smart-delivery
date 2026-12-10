@@ -452,3 +452,31 @@ Status: members 1-4 are done (88 tests pass). Member 5 is next. This addendum is
 11. Events are applied inside Simulation only (environment.py untouched): new orders are appended to env.orders and env.locations with location_id == order.id == list index; jam sets jam_until and updates traffic immediately; event randomness uses random.Random(cfg.seed + 7919), separate from env.rng.
 12. cpu_s is NOT deterministic (real time). Any "same seed = same result" comparison must exclude it.
 13. The Dispatcher gives new orders only to vehicles idle at the Depot, so a new order may wait until a vehicle returns (member 3 behavior, unchanged).
+
+## Section 0 addendum - MEMBER 5 DONE (analysis, visualization, quality)
+
+Status: members 1-5 are done (118 tests pass, CI green). Real API of member 5's code:
+
+### src/visualization.py (additions only; draw_city and show are unchanged)
+- animate(result, save_path=None, interval_ms=100, *, show_window=True, max_frames=300) -> FuncAnimation. Needs a result recorded with record=True. save_path (.gif, uses pillow) saves instead of opening a window; show_window=False only builds the animation (used by tests).
+- plot_dashboard(result, ax=None): map of the routes actually driven + metrics panel. ax=None returns the Figure; with ax it draws only the metrics panel and returns that ax. Works even when result.history is empty.
+- plot_comparison(rows, metric, path=None, title=None) -> Figure: grouped bars (scenario x planner), mean +/- std over the rows. With path it saves the PNG and closes the figure.
+
+### experiments/
+- compare.py: run_one(scenario, planner, seed, customers=None) -> row; run_grid(scenarios, planners, seeds, customers, workers=1, verbose=False) -> list[dict] (row = scenario, planner, seed, customers + the 13 metrics); save_csv(rows, path); summarize(rows) -> list[dict] (<metric>_mean / <metric>_std per scenario, planner, customers, plus n); write_summary_md(summary, path, title).
+  CLI: python -m experiments.compare [--quick] [--seeds N] [--customers ...] [--scenarios ...] [--planners ...] [--workers N] [--chart-customers N]. Outputs: results/compare.csv, results/summary.md, docs/images/compare_<metric>.png (quick runs add a _quick suffix).
+- scalability.py: python -m experiments.scalability [--quick] [--seeds N]. Customers sweep (10..80, fleet grows) and city-size sweep; results/scalability.csv + docs/images/scalability.png. Runs sequentially on purpose (wall-clock times).
+- profile_sim.py: python -m experiments.profile_sim [--quick]. cProfile report in results/profile.txt.
+
+### main.py
+- Added --animate (opens the animation window; records history automatically).
+
+### Changes made outside member 5's own files (applied by the project leader, all tests pass)
+- src/simulation.py: "new_orders" events now also carry "locations": [[location_id, x, y], ...] (animation needs where new customers appear). No randomness changed.
+- src/planning/aco.py: new ACOPlanner._construct_all(weights) builds all ants of an iteration at once (vectorised); _run uses it. _construct is kept. Same algorithm, but the random stream differs, so the same seed gives different routes than before this change.
+- src/environment.py: street midpoints are precomputed at the end of __init__ (_obs_keys, _obs_data, _obs_mx, _obs_my) and observe_xy uses them. Results are identical.
+
+### Design decisions
+14. Profiling finding: with ACO, ACOPlanner.plan is ~86% of a 50-customer run (numpy call overhead on tiny arrays); shortest-path code is ~1.5%. So path caching in environment.py would not help; vectorising the ants did.
+15. Experiment grids use record=False (no history) and are deterministic per seed; cpu_s is the only non-deterministic metric.
+16. CI: .github/workflows/tests.yml runs pytest on every push and pull request (Python 3.11, MPLBACKEND=Agg).
