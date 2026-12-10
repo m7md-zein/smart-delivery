@@ -60,7 +60,7 @@ def test_animate_needs_history():
     with pytest.raises(ValueError):
         animate(_recorded(record=False))
 
-
+@pytest.mark.filterwarnings("ignore:Animation was deleted")
 def test_animate_and_dashboard_with_events(tmp_path):
     r = _recorded([Event(3, "new_orders", {"count": 2}), Event(5, "breakdown", {"vehicle": "V1"})])
     animate(r, show_window=False, max_frames=20)
