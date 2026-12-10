@@ -167,7 +167,7 @@ class ACOPlanner:
         path.append(0)
         return path
 
-        def _construct_all(self, weights: np.ndarray) -> list[list[int]]:
+    def _construct_all(self, weights: np.ndarray) -> list[list[int]]:
         """All ants build their routes at the same time (vectorised over ants)."""
         n, m = weights.shape[0], self.n_ants
         unvisited = np.ones((m, n), dtype=bool)

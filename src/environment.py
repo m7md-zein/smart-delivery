@@ -38,7 +38,12 @@ class CityEnvironment:
         self._build_buildings()
         self._place_locations()
         self._create_orders()
-
+        # at the end of __init__ (street geometry never changes)
+        edges = list(self.graph.edges(data=True))
+        self._obs_keys = [edge_key(u, v) for u, v, _ in edges]
+        self._obs_data = [d for _, _, d in edges]                       # live dicts: traffic is read at call time
+        self._obs_mx = np.array([(self.node_xy(u)[0] + self.node_xy(v)[0]) / 2 for u, v, _ in edges])
+        self._obs_my = np.array([(self.node_xy(u)[1] + self.node_xy(v)[1]) / 2 for u, v, _ in edges])
     # ------------------------------------------------------------------
     # البناء
     # ------------------------------------------------------------------
@@ -210,16 +215,9 @@ class CityEnvironment:
     # الحسّاسات (Partial Observability)
     # ------------------------------------------------------------------
     def observe_xy(self, x: float, y: float, radius: float | None = None) -> dict:
-        """المرور الحقيقي للشوارع القريبة من نقطة (x, y) بس."""
         radius = self.cfg.sensor_radius if radius is None else radius
-        seen = {}
-        for u, v, d in self.graph.edges(data=True):
-            ux, uy = self.node_xy(u)
-            vx, vy = self.node_xy(v)
-            mx, my = (ux + vx) / 2, (uy + vy) / 2
-            if math.hypot(mx - x, my - y) <= radius:
-                seen[edge_key(u, v)] = d["traffic"]
-        return seen
+        near = np.flatnonzero((self._obs_mx - x) ** 2 + (self._obs_my - y) ** 2 <= radius * radius)
+        return {self._obs_keys[i]: self._obs_data[i]["traffic"] for i in near}
 
     def observe(self, location_id: int, radius: float | None = None) -> dict:
         loc = self.locations[location_id]
