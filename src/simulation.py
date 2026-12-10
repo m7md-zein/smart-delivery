@@ -17,6 +17,7 @@ from src.agents.delivery_agent import FunctionPlanner, make_fleet
 from src.agents.dispatcher import Dispatcher
 from src.agents.messaging import MessageBus
 from src.environment import CityEnvironment
+from src.metrics import compute_metrics
 from src.models import DELIVERED, FAILED, Location, Order
 from src.planning.baselines import nearest_neighbor, random_route
 
@@ -154,8 +155,9 @@ class Simulation:
                            "failed": len(disp.failed_orders)},
         }
         name = getattr(self.scenario, "name", "custom") if self.scenario is not None else "normal"
-        # metrics are filled by compute_metrics() once src/metrics.py exists (step 5)
-        return SimResult(cfg, self.planner_name, name, {}, history, events, raw)
+        result = SimResult(cfg, self.planner_name, name, {}, history, events, raw)
+        result.metrics = compute_metrics(result)
+        return result
 
     # ------------------------------------------------------------------
     @staticmethod
