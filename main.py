@@ -1,60 +1,71 @@
 """
-main.py - تشغيل تجريبي كامل.
+main.py - run one simulation from the command line.
 
-    python main.py             # يطبع النتايج ويفتح نافذة الرسم (لو مفيش شاشة بيحفظ صورة)
-    python main.py --no-show   # يحفظ الرسم في docs/images/city.png من غير ما يفتح نافذة
+    python main.py                                      # normal scenario, ACO planner
+    python main.py --scenario breakdown --planner aco
+    python main.py --scenario rush_orders --planner nn --seed 7
+    python main.py --scenario normal --customers 30 --vehicles 4
+    python main.py --scenario normal --save out.json    # also writes the full result as JSON
 """
+import argparse
+import json
 import sys
+from pathlib import Path
 
-# على ويندوز ممكن الكونسول يكون بترميز قديم؛ نمنع أي UnicodeEncodeError في الطباعة
+# Windows consoles may use a legacy encoding; never crash on printing
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(errors="replace")
 
-from config import DEFAULT_CONFIG
-from src.environment import CityEnvironment
-from src.planning.aco import ACOPlanner
-from src.planning.baselines import nearest_neighbor, random_route
-from src.planning.utils import route_cost
-from src.visualization import draw_city, show
+from config import Config
+from src.scenarios import SCENARIO_NAMES, get_scenario
+from src.simulation import PLANNERS, Simulation
 
 
-def main():
-    cfg = DEFAULT_CONFIG
-    env = CityEnvironment(cfg)
-    print(env.summary())
+def format_metrics(metrics: dict) -> str:
+    lines = [f"{'metric':<22}{'value':>12}", "-" * 34]
+    for key, value in metrics.items():
+        text = f"{value:.3f}" if isinstance(value, float) else str(value)
+        lines.append(f"{key:<22}{text:>12}")
+    return "\n".join(lines)
 
-    for t in range(1, 101):
-        env.step(t)
-    print("Active jams after 100 ticks:", len(env.jammed_edges()))
 
-    a, b = 0, 1
-    print(f"Depot -> C1: distance {env.distance(a, b):.0f} m, "
-          f"time {env.true_travel_time(a, b):.0f} s")
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="Smart Delivery System simulation")
+    ap.add_argument("--scenario", choices=SCENARIO_NAMES, default="normal")
+    ap.add_argument("--planner", choices=PLANNERS, default="aco")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--customers", type=int, default=None, help="override number of customers")
+    ap.add_argument("--vehicles", type=int, default=None, help="override number of vehicles")
+    ap.add_argument("--save", metavar="OUT.json", default=None, help="save the full result as JSON")
+    return ap
 
-    seen = env.observe(0)
-    print("Streets visible from depot:", len(seen), "of", env.graph.number_of_edges())
 
-    # ---- تخطيط Route واحد لكل العملاء: ACO مقابل الـ Baselines ----
-    # (تقسيم الأوردرات على العربيات بالسعة هو شغل الـ Dispatcher - عضو 3)
-    ids = list(range(len(env.locations)))
-    m = env.cost_matrix(ids, traffic=env.observe(0))         # تقدير الـ Agent، مش المرور الحقيقي
-    cost_fn = lambda x, y: m[x, y]
-    targets = ids[1:]
+def main(argv=None):
+    args = build_parser().parse_args(argv)
 
-    planner = ACOPlanner(cfg.aco_ants, cfg.aco_iterations, cfg.aco_alpha,
-                         cfg.aco_beta, cfg.aco_rho, cfg.aco_q, seed=cfg.seed)
-    routes = {
-        "ACO": planner.plan(0, targets, cost_fn),
-        "Nearest Neighbor": nearest_neighbor(0, targets, cost_fn),
-        "Random": random_route(0, targets, cost_fn, seed=cfg.seed),
-    }
-    print("\nRoute time over all customers:")
-    for name, r in routes.items():
-        print(f"  {name:<17} {route_cost(r, cost_fn):7.0f} s")
+    scenario = get_scenario(args.scenario)
+    # explicit command-line values win over the scenario's own overrides
+    if args.customers is not None:
+        scenario.config_overrides["num_customers"] = args.customers
+    if args.vehicles is not None:
+        scenario.config_overrides["num_vehicles"] = args.vehicles
 
-    draw_city(env, routes={"ACO": routes["ACO"]}, title="ACO route (all customers, single vehicle)")
-    show(force_save="--no-show" in sys.argv)
+    sim = Simulation(Config(seed=args.seed), planner=args.planner, scenario=scenario,
+                     record=args.save is not None)
+    result = sim.run()
+
+    raw = result.raw
+    print(f"scenario={result.scenario}  planner={result.planner}  seed={args.seed}  "
+          f"ticks={raw['ticks']}  finished={raw['finished']}  orders={raw['total_orders']}")
+    print(format_metrics(result.metrics))
+
+    if args.save:
+        path = Path(args.save)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        print(f"saved: {path}")
+    return result
 
 
 if __name__ == "__main__":
