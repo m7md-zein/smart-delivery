@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--customers", type=int, default=None, help="override number of customers")
     ap.add_argument("--vehicles", type=int, default=None, help="override number of vehicles")
     ap.add_argument("--save", metavar="OUT.json", default=None, help="save the full result as JSON")
+    ap.add_argument("--animate", action="store_true", help="animate the run (opens a window)")
     return ap
 
 
@@ -52,7 +53,7 @@ def main(argv=None):
         scenario.config_overrides["num_vehicles"] = args.vehicles
 
     sim = Simulation(Config(seed=args.seed), planner=args.planner, scenario=scenario,
-                     record=args.save is not None)
+                     record=args.save is not None or args.animate)
     result = sim.run()
 
     raw = result.raw
@@ -65,7 +66,12 @@ def main(argv=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(result.to_dict()), encoding="utf-8")
         print(f"saved: {path}")
+    if args.animate:
+        from src.visualization import animate      # imported lazily: only needed for --animate
+        animate(result)
     return result
+    
+    
 
 
 if __name__ == "__main__":
