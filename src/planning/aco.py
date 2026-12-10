@@ -120,7 +120,7 @@ class ACOPlanner:
         for _ in range(self.n_iter):
             weights = (tau ** self.alpha) * eta_beta
 
-            ants = [self._construct(weights) for _ in range(self.n_ants)]
+            ants = self._construct_all(weights)
             lengths = [self._length(cost, p) for p in ants]
 
             k = int(np.argmin(lengths))
@@ -166,6 +166,30 @@ class ACOPlanner:
             cur = nxt
         path.append(0)
         return path
+
+        def _construct_all(self, weights: np.ndarray) -> list[list[int]]:
+        """All ants build their routes at the same time (vectorised over ants)."""
+        n, m = weights.shape[0], self.n_ants
+        unvisited = np.ones((m, n), dtype=bool)
+        unvisited[:, 0] = False
+        cur = np.zeros(m, dtype=int)
+        paths = np.zeros((m, n + 1), dtype=int)          # first and last column stay 0 (the start)
+        rows = np.arange(m)
+        for step in range(1, n):
+            w = np.where(unvisited, weights[cur], 0.0)   # (m, n)
+            cum = np.cumsum(w, axis=1)
+            total = cum[:, -1]
+            r = self.rng.random(m) * total
+            nxt = (cum <= r[:, None]).sum(axis=1)        # first index with cum > r (= searchsorted side="right")
+            underflow = ~np.isfinite(total) | (total <= 0.0)
+            bad = underflow | (nxt >= n) | ~unvisited[rows, np.minimum(nxt, n - 1)]
+            for a in np.flatnonzero(bad):                # same guards as _construct, rarely taken
+                cand = np.flatnonzero(unvisited[a])
+                nxt[a] = cand[int(self.rng.integers(len(cand)))] if underflow[a] else cand[-1]
+            paths[:, step] = nxt
+            unvisited[rows, nxt] = False
+            cur = nxt
+        return paths.tolist()
 
     @staticmethod
     def _length(cost: np.ndarray, path: list[int]) -> float:
