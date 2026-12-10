@@ -420,3 +420,35 @@ python -m pytest
 - أوردرات جديدة بتوصل أثناء التشغيل (Dynamic orders)
 - واجهة Streamlit أو أنيميشن للخريطة
 - مقارنة ACO بخوارزمية تانية (Genetic Algorithm أو 2-opt)
+
+## Section 0 addendum - MEMBER 4 DONE (simulation engine)
+
+Status: members 1-4 are done (88 tests pass). Member 5 is next. This addendum is the real API of member 4's code.
+
+### src/scenarios.py
+- Event(tick: int, kind: str, payload: dict = {}) and Scenario(name: str, config_overrides: dict = {}, events: list[Event] = []).
+- SCENARIO_NAMES = ["normal", "heavy_traffic", "breakdown", "rush_orders", "large_city"]; get_scenario(name) -> Scenario (fresh copy each call, ValueError on unknown name).
+- Event kinds: breakdown {"vehicle": "V1"} | new_orders {"count": n, "demand_min"?, "demand_max"?} | jam {"count": n, "duration"?}.
+- normal: no change. heavy_traffic: jam_probability=0.3. breakdown: V1 breaks at tick 30. rush_orders: num_customers=10 plus 5 waves of 3 new orders at ticks 10/20/30/40/50 (25 orders total). large_city: block_cols=12, block_rows=8, num_customers=50, num_vehicles=5.
+
+### src/simulation.py
+- VehicleSnap(x, y, status, load, route, next_stop); Snapshot(t, vehicles: dict[str, VehicleSnap], jammed_edges: list, delivered: int, pending: int).
+- SimResult(config, planner, scenario, metrics, history, events, raw={}) with .to_dict() -> dict (JSON-serializable). `raw` is an ADDED field (default {}) holding the raw counters compute_metrics reads.
+- PLANNERS = ("aco", "nn", "random").
+- Simulation(config: Config | None = None, planner: str = "aco", scenario: Scenario | None = None, record: bool = True).run() -> SimResult. scenario.config_overrides are applied to the Config inside Simulation. record=False gives history == [] (faster for big experiments).
+- Tick order: env.step(t) -> scheduled events -> dispatcher.step -> agent.step for every vehicle -> record Snapshot. Stops when every order is DELIVERED/FAILED, all vehicles are idle or broken and no events are pending, or at cfg.max_ticks.
+- result.events: list of dicts with "t" and "kind": breakdown | new_orders | jam | delivered (n) | replan (vehicle, reason).
+- result.raw keys: ticks, finished, total_orders, delivered, failed, makespan_ticks, capacity_violations, messages_sent, bus, weights, agents (agent.stats() per vehicle), dispatcher.
+
+### src/metrics.py
+- compute_metrics(result: SimResult) -> dict; METRIC_KEYS (13 keys in order): delivered, failed, delivery_rate, total_distance_km, total_time_s, makespan_ticks, fuel_l, late, capacity_violations, replans, messages_sent, cpu_s, utility_total. Called automatically at the end of Simulation.run(); the result is in result.metrics.
+
+### main.py (fully replaced by member 4)
+- python main.py [--scenario S] [--planner aco|nn|random] [--seed N] [--customers N] [--vehicles N] [--save out.json]; prints the metrics table.
+- The old --no-show option was removed (the README still mentions it: member 5 must update the README). There is no --animate yet (member 5 adds it).
+
+### Design decisions
+10. Planner switch (aco/nn/random) happens in Simulation via make_fleet(planner_factory=...), without editing src/agents/*. aco = default fleet (two ACO planners, Utility picks the better); nn and random = one FunctionPlanner per vehicle (random seed = cfg.seed + 101*k).
+11. Events are applied inside Simulation only (environment.py untouched): new orders are appended to env.orders and env.locations with location_id == order.id == list index; jam sets jam_until and updates traffic immediately; event randomness uses random.Random(cfg.seed + 7919), separate from env.rng.
+12. cpu_s is NOT deterministic (real time). Any "same seed = same result" comparison must exclude it.
+13. The Dispatcher gives new orders only to vehicles idle at the Depot, so a new order may wait until a vehicle returns (member 3 behavior, unchanged).
